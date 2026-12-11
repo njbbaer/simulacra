@@ -98,7 +98,7 @@ class ChatExecutor:
         parts = []
         if reinforcement_prompt:
             parts.append(reinforcement_prompt)
-        if continue_prompt and messages and messages[-1].role == "assistant":
+        if continue_prompt and (not messages or messages[-1].role == "assistant"):
             parts.append(f"<instruct>{continue_prompt}</instruct>")
         if feedback:
             parts.append(feedback)

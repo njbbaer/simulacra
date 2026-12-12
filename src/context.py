@@ -421,7 +421,11 @@ def _load_models(path: str | None) -> dict[str, Any]:
         return {"models": {}}
     with open(path) as f:
         data = yaml.load(f) or {}
-    data.setdefault("models", {})
+    defaults = data.pop("defaults", None) or {}
+    data["models"] = {
+        key: merge_dicts(defaults, profile or {})
+        for key, profile in (data.get("models") or {}).items()
+    }
     if data.get("default") and data["default"] not in data["models"]:
         raise ValueError(f"Default model is not in {path}: {data['default']}")
     return data

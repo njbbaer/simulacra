@@ -405,6 +405,37 @@ class TestModels:
         )
         assert ctx.model == "other"
 
+    def test_defaults_merge_under_each_model(self, models_fs):
+        models_fs.remove("/shared/models.yml")
+        models_fs.create_file(
+            "/shared/models.yml",
+            contents=dedent("""
+                default: opus
+                defaults:
+                  alt_effort: high
+                  api_params:
+                    reasoning:
+                      effort: medium
+                models:
+                  opus:
+                    api_params:
+                      model: claude/opus
+                  kimi:
+                    alt_effort: null
+                    api_params:
+                      model: kimi
+                      reasoning:
+                        effort: none
+            """),
+        )
+        ctx = Context("/chars/alice/alice.yml")
+        assert ctx.api_params["reasoning"] == {"effort": "medium"}
+        assert ctx.alt_api_params["reasoning"] == {"effort": "high"}
+        with ctx.session():
+            ctx.set_model("kimi")
+        assert ctx.api_params["reasoning"] == {"effort": "none"}
+        assert ctx.alt_api_params["reasoning"] == {"effort": "none"}
+
     def test_rejects_unknown_key(self, models_fs):  # noqa: ARG002
         ctx = Context("/chars/alice/alice.yml")
         with pytest.raises(ValueError, match="Unknown model: nope"):

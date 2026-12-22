@@ -54,6 +54,8 @@ CLI_ENV = {
     **API_BILLING_ENV,
     "CLAUDE_CONFIG_DIR": CONFIG_DIR,
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    # Oversized conversations fail instead of being summarized
+    "DISABLE_COMPACT": "1",
 }
 
 logger = logging.getLogger(__name__)

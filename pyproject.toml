@@ -17,7 +17,7 @@ dependencies = [
     "curl_cffi",
     "tenacity",
     # Upgrades can change the context the bundled CLI adds, which agent_sdk_client seeds
-    "claude-agent-sdk==0.2.179",
+    "claude-agent-sdk==0.2.201",
 ]
 
 [dependency-groups]

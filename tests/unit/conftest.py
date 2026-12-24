@@ -37,8 +37,7 @@ def conversation_data() -> dict[str, Any]:
 
 
 @pytest.fixture
-def sim(fs, context_data, conversation_data):
-    fs.add_real_file("src/lm_executors/chat_executor_template.j2")
+def sim(fs, context_data, conversation_data):  # noqa: ARG001
     with open("context.yml", "w") as f:
         yaml.dump(context_data, f)
     with open("context.state.yml", "w") as f:

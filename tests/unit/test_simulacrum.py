@@ -254,8 +254,7 @@ class TestApplyPendingPreset:
 
 class TestEphemeral:
     @pytest.fixture
-    def ephemeral_sim(self, fs, context_data):
-        fs.add_real_file("src/lm_executors/chat_executor_template.j2")
+    def ephemeral_sim(self, fs, context_data):  # noqa: ARG002
         with open("context.yml", "w") as f:
             yaml.dump(context_data, f)
         os.makedirs("conversations", exist_ok=True)

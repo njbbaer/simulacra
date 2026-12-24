@@ -5,14 +5,15 @@ from typing import Any
 
 import pytest
 
-from src.lm_executors import ChatExecutor
 from src.simulacrum import Simulacrum
+from src.utilities import PROJECT_ROOT
 from src.yaml_config import yaml
 
 
 @pytest.fixture
-def custom_fs(fs):
-    fs.add_real_file(ChatExecutor.TEMPLATE_PATH)
+def repo_fs(fs):
+    """A fake filesystem with the repo root, where requests are recorded."""
+    fs.create_dir(PROJECT_ROOT)
     return fs
 
 
@@ -55,7 +56,7 @@ def conversation_data() -> dict[str, Any]:
 
 @pytest.fixture
 def simulacrum_context(
-    custom_fs,  # noqa: ARG001
+    repo_fs,  # noqa: ARG001
     context_data: dict[str, Any],
     state_data: dict[str, Any],
     conversation_data: dict[str, Any],

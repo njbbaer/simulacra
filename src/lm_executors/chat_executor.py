@@ -1,10 +1,7 @@
-import os
 from collections.abc import Callable
 from typing import Any
 
 import httpx
-import jinja2
-import yaml
 
 from ..agent_sdk_client import fetch_agent_sdk_completion, is_agent_sdk_model
 from ..api_client import fetch_completion
@@ -14,10 +11,11 @@ from ..message import Message
 from ..request_recorder import RequestRecorder
 from ..utilities import make_base64_loader
 
+CACHE_CONTROL = {"type": "ephemeral", "ttl": "1h"}
+CACHED_TAIL = 3
+
 
 class ChatExecutor:
-    TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "chat_executor_template.j2")
-
     def __init__(
         self,
         context: Context,
@@ -65,28 +63,37 @@ class ChatExecutor:
         return completion
 
     def _build_messages(self) -> list[dict[str, Any]]:
-        template_vars = dict(self.context.resolved_data)
+        data = self.context.resolved_data
         messages = [*self.context.conversation.messages, *self._extra_messages]
         messages = self._inject_inline_instructions(messages)
         if not self._include_images:
             messages = self._strip_images(messages)
-        template_vars["messages"] = messages
-        template_vars["injected_prompt"] = (
-            None
-            if self._skip_injected_prompt
-            else self._build_injected_prompt(
+        cache = "claude" in self.context.model
+        load_base64 = make_base64_loader(self.context.images_dir)
+
+        built = [_turn("system", [_text_part(data["system_prompt"], cache)])]
+        for i, msg in enumerate(messages):
+            content: list[dict[str, Any]] = []
+            if msg.image:
+                url = f"data:image/jpeg;base64,{load_base64(msg.image)}"
+                content.append(
+                    {"type": "image_url", "image_url": {"url": url, "detail": "low"}}
+                )
+            if msg.content:
+                in_tail = len(messages) - i <= CACHED_TAIL
+                content.append(_text_part(msg.content, cache and in_tail))
+            built.append(_turn(msg.role, content))
+
+        if not self._skip_injected_prompt and (
+            injected := self._build_injected_prompt(
                 messages,
-                template_vars.get("reinforcement_prompt"),
-                template_vars.get("continue_prompt"),
+                data.get("reinforcement_prompt"),
+                data.get("continue_prompt"),
                 self._feedback,
             )
-        )
-        env = jinja2.Environment(trim_blocks=True, lstrip_blocks=True)
-        env.globals["load_base64"] = make_base64_loader(self.context.images_dir)
-        with open(self.TEMPLATE_PATH) as file:
-            template = env.from_string(file.read())
-        rendered_str = template.render(template_vars)
-        return yaml.safe_load(rendered_str)
+        ):
+            built.append(_turn("system", [_text_part(injected, False)]))
+        return built
 
     @staticmethod
     def _build_injected_prompt(
@@ -131,3 +138,16 @@ class ChatExecutor:
             elif msg.content or msg.image:
                 result.append(msg)
         return result
+
+
+def _turn(role: str, content: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"role": role, "content": content}
+
+
+def _text_part(text: str, cache: bool) -> dict[str, Any]:
+    """Return a text part with line breaks normalized and trailing ones removed."""
+    text = "\n".join(text.splitlines()).rstrip("\n")
+    part: dict[str, Any] = {"type": "text", "text": text}
+    if cache:
+        part["cache_control"] = dict(CACHE_CONTROL)
+    return part

@@ -32,7 +32,7 @@ def clear_log_cache():
 
 @pytest.fixture
 def character(
-    custom_fs,  # noqa: ARG001
+    repo_fs,  # noqa: ARG001
     context_data: dict[str, Any],
     state_data: dict[str, Any],
 ) -> None:

@@ -20,7 +20,7 @@ async def test_post_process_replaces_response(
     response = await post_process_simulacrum.chat("Hello assistant", None, None)
 
     assert response == "Edited"
-    message = post_process_simulacrum.context.conversation.messages[-1]
+    message = post_process_simulacrum.current_conversation().messages[-1]
     assert message.content == "Edited"
     assert message.metadata["draft"] == "Something"
 
@@ -58,7 +58,7 @@ async def test_post_process_extracts_editor_notes(
     response = await post_process_simulacrum.chat("Hello assistant", None, None)
 
     assert response == "Edited"
-    message = post_process_simulacrum.context.conversation.messages[-1]
+    message = post_process_simulacrum.current_conversation().messages[-1]
     assert message.content == "Edited"
     assert message.metadata["draft"] == "Something"
     assert message.metadata["editor_notes"] == "Cut the hedge in the last line."
@@ -126,7 +126,7 @@ async def test_post_process_accepts_expected_format(
     response = await strict_post_process_simulacrum.chat("Hello assistant", None, None)
 
     assert response == "Edited"
-    message = strict_post_process_simulacrum.context.conversation.messages[-1]
+    message = strict_post_process_simulacrum.current_conversation().messages[-1]
     assert message.metadata["editor_notes"] == "Notes"
 
 
@@ -161,12 +161,12 @@ async def test_trial_accepts_one_candidate(
     mock_candidate_responses,  # noqa: ARG001
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[1])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[1])
 
     response = await trial_simulacrum.chat("Hello assistant", None, None)
 
     assert response == "Second edit"
-    message = trial_simulacrum.context.conversation.messages[-1]
+    message = trial_simulacrum.current_conversation().messages[-1]
     assert message.content == "Second edit"
     assert message.metadata["trial"] == 1
     assert "candidates" not in message.metadata
@@ -179,9 +179,9 @@ async def test_trial_marks_selected_model_only_when_it_changes(
     mock_completion_response: dict[str, Any],
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
     await trial_simulacrum.chat("Hello assistant", None, None)
-    conversation = trial_simulacrum.context.conversation
+    conversation = trial_simulacrum.current_conversation()
     assert conversation.models == {
         "response": "anthropic/claude",
         "post_process": "test/editor-one",
@@ -193,9 +193,9 @@ async def test_trial_marks_selected_model_only_when_it_changes(
             url="https://openrouter.ai/api/v1/chat/completions",
             json=mock_completion_response,
         )
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[1])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[1])
     await trial_simulacrum.chat("Again", None, None)
-    message = trial_simulacrum.context.conversation.messages[-1]
+    message = trial_simulacrum.current_conversation().messages[-1]
     assert message.metadata["models"] == {"post_process": "test/editor"}
 
 
@@ -206,15 +206,12 @@ async def test_trial_logs_every_candidate(
     monkeypatch,
     read_trial_log,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
 
     await trial_simulacrum.chat("Hello assistant", None, None)
 
-    log = read_trial_log()
-    assert log["messages"][0] == {"role": "assistant", "content": "Hello user"}
-    assert log["messages"][1] == {"role": "user", "content": "Hello assistant"}
-    trial = log["messages"][2]["trial"]
-    assert "content" not in log["messages"][2]
+    (trial,) = read_trial_log()
+    assert trial["id"] == 1
     assert trial["response"] == {"content": "Something"}
     assert trial["post_process"]["selected"] == "A"
     assert trial["post_process"]["candidates"]["A"]["content"] == "First edit"
@@ -227,7 +224,7 @@ async def test_trial_applies_candidate_overrides(
     mock_candidate_responses,
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
 
     await trial_simulacrum.chat("Hello assistant", None, None)
 
@@ -282,12 +279,12 @@ async def test_response_trial_accepts_one_candidate(
     mock_response_candidates,  # noqa: ARG001
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[1])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[1])
 
     response = await response_trial_simulacrum.chat("Hello assistant", None, None)
 
     assert response == "Something else"
-    message = response_trial_simulacrum.context.conversation.messages[-1]
+    message = response_trial_simulacrum.current_conversation().messages[-1]
     assert message.content == "Something else"
     assert message.metadata == {"trial": 1}
 
@@ -298,7 +295,7 @@ async def test_response_trial_applies_candidate_overrides(
     mock_response_candidates,
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
 
     await response_trial_simulacrum.chat("Hello assistant", None, None)
 
@@ -329,7 +326,7 @@ async def test_selected_trial_drafts_with_each_named_model(
         yaml.dump({**context_data, "models": "models.yml"}, f)
     with open("test.state.yml", "w") as f:
         yaml.dump({**state_data, "model": "trial"}, f)
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[1])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[1])
 
     response = await simulacrum.chat("Hello assistant", None, None)
 
@@ -339,7 +336,7 @@ async def test_selected_trial_drafts_with_each_named_model(
     assert first["model"] == "test/one"
     assert second["model"] == "test/two"
     assert response == "Something else"
-    assert simulacrum.context.conversation.models == {"response": "test/two"}
+    assert simulacrum.current_conversation().models == {"response": "test/two"}
 
 
 @pytest.mark.asyncio
@@ -348,7 +345,7 @@ async def test_response_trial_logs_each_candidate_request(
     mock_response_candidates,  # noqa: ARG001
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
 
     await response_trial_simulacrum.chat("Hello assistant", None, None)
 
@@ -403,7 +400,7 @@ async def test_chained_trials_post_process_only_the_selected_response(
     mock_chained_responses,
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
 
     response = await chained_trial_simulacrum.chat("Hello assistant", None, None)
 
@@ -421,11 +418,11 @@ async def test_chained_trials_are_logged_stage_by_stage(
     monkeypatch,
     read_trial_log,
 ) -> None:
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[0])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[0])
 
     await chained_trial_simulacrum.chat("Hello assistant", None, None)
 
-    trial = read_trial_log()["messages"][2]["trial"]
+    trial = read_trial_log()[0]
     assert trial["response"]["selected"] == "A"
     assert list(trial["response"]["candidates"]) == ["A", "B"]
     assert trial["post_process"]["selected"] == "A"
@@ -451,7 +448,7 @@ async def test_post_processing_inherits_the_selected_candidate_context(
         url="https://openrouter.ai/api/v1/chat/completions",
         json=mock_completion_response,
     )
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[1])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[1])
 
     await simulacrum.chat("Hello assistant", None, None)
 
@@ -562,7 +559,7 @@ async def test_drafts_are_stored_in_metadata(
 ) -> None:
     await drafts_simulacrum.chat("Hello assistant", None, None)
 
-    message = drafts_simulacrum.context.conversation.messages[-1]
+    message = drafts_simulacrum.current_conversation().messages[-1]
     assert message.content == "Edited"
     assert message.metadata == {"drafts": ["Draft one", "Draft two"]}
 
@@ -591,7 +588,7 @@ async def test_one_draft_without_post_processing(
 
     assert response == "Something"
     assert len(mock_openrouter.get_requests()) == 1
-    assert drafts_simulacrum.context.conversation.messages[-1].metadata == {}
+    assert drafts_simulacrum.current_conversation().messages[-1].metadata == {}
 
 
 @pytest.mark.asyncio
@@ -627,7 +624,7 @@ async def test_response_trial_drafts_every_candidate(
             url="https://openrouter.ai/api/v1/chat/completions",
             json=response,
         )
-    monkeypatch.setattr("src.trials.runner.random.choice", lambda aliases: aliases[1])
+    monkeypatch.setattr("src.trials.random.choice", lambda aliases: aliases[1])
 
     await drafts_simulacrum.chat("Hello assistant", None, None)
 
@@ -650,8 +647,8 @@ async def test_response_trial_drafts_every_candidate(
         "response_B_1",
         "response_B_2",
     ]
-    trial = read_trial_log()["messages"][2]["trial"]
+    trial = read_trial_log()[0]
     assert trial["response"]["selected"] == "B"
     assert trial["response"]["candidates"]["B"] == {"drafts": ["B one", "B two"]}
-    message = drafts_simulacrum.context.conversation.messages[-1]
+    message = drafts_simulacrum.current_conversation().messages[-1]
     assert message.metadata == {"trial": 1, "drafts": ["B one", "B two"]}

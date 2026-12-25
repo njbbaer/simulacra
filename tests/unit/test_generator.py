@@ -24,17 +24,17 @@ class TestDrafts:
 
 @pytest.mark.asyncio
 async def test_a_cancelled_stage_leaves_the_next_one_tracked():
-    generator = Generator(Mock(), Telemetry())
-    context = cast(Any, Mock(candidates=lambda _scope: []))
+    generator = Generator(Telemetry())
+    config = cast(Any, Mock(candidates=lambda _scope: []))
     release = asyncio.Event()
 
-    async def wait(_context: Any, _alias: str | None) -> None:
+    async def wait(_config: Any, _alias: str | None) -> None:
         await release.wait()
 
-    first = asyncio.create_task(generator._run_stage(RESPONSE, context, wait))
+    first = asyncio.create_task(generator._run_stage(RESPONSE, config, wait))
     await asyncio.sleep(0)
     generator.cancel()
-    second = asyncio.create_task(generator._run_stage(RESPONSE, context, wait))
+    second = asyncio.create_task(generator._run_stage(RESPONSE, config, wait))
     with pytest.raises(asyncio.CancelledError):
         await first
 

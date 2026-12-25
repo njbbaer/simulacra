@@ -12,6 +12,8 @@ class ConversationFiles:
         self._pattern = re.compile(rf"^{self._prefix}_(\d+)(?:_(.+))?\.yml$")
 
     def list(self) -> list[ConversationFile]:
+        if not os.path.isdir(self._dir):
+            return []
         return [
             ConversationFile(f, int(m.group(1)), m.group(2))
             for f in os.listdir(self._dir)

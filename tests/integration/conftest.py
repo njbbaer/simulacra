@@ -170,8 +170,8 @@ def mock_candidate_responses(
 
 
 @pytest.fixture
-def read_trial_log() -> Callable[[], dict[str, Any]]:
-    def read() -> dict[str, Any]:
+def read_trial_log() -> Callable[[], list[dict[str, Any]]]:
+    def read() -> list[dict[str, Any]]:
         with open("trials/test_0.yml") as f:
             return yaml.load(f)
 

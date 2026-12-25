@@ -4,8 +4,12 @@ import sys
 
 import dotenv
 
-from src.context import Context
-from src.simulacrum import Simulacrum
+from src.config import Config
+from src.generator import Generator
+from src.message import Message
+from src.store import Store
+from src.telemetry import Telemetry
+from src.turn_stats import TurnStats
 from src.utilities import parse_value
 
 dotenv.load_dotenv()
@@ -52,21 +56,24 @@ def main() -> None:
         help="Print the resolved system prompt and exit.",
     )
     args = parser.parse_args()
-    overrides = _parse_overrides(args.overrides)
+    model = Store(args.context_file).load_state().model
+    config = Config(
+        args.context_file, model=model, overrides=_parse_overrides(args.overrides)
+    )
 
     if args.render:
-        context = Context(args.context_file, overrides=overrides, ephemeral=True)
-        print(context.resolved_data["system_prompt"].rstrip())
+        print(config.system_prompt.rstrip())
         return
 
     prompt = args.prompt or sys.stdin.read().strip()
     if not prompt:
         parser.error("No prompt provided")
-    sim = Simulacrum(args.context_file, ephemeral=True, overrides=overrides)
-    response = asyncio.run(sim.chat(prompt, None, None))
-    if args.keep_tags:
-        response = sim.context.conversation.messages[-1].content or ""
-    print(response)
+    generation = asyncio.run(
+        Generator(Telemetry()).generate(
+            config, [Message("user", prompt)], TurnStats("chat"), session_id="cli"
+        )
+    )
+    print(generation.content if args.keep_tags else generation.display)
 
 
 if __name__ == "__main__":

@@ -62,18 +62,20 @@ class TestUndo:
         await bot._undo(command("/undo"), None)
 
         assert sent == ["`🗑️ Last message undone`"]
-        assert [m.content for m in bot.sim.context.conversation.messages] == [
+        assert [m.content for m in bot.sim.current_conversation().messages] == [
             "First",
             "<thinking>hm</thinking>\nEarlier reply",
         ]
 
     async def test_body_replaces_the_undone_message(self, bot, sent):
         generation = Generation("New reply", "New reply")
-        with patch.object(bot.sim, "_generate", AsyncMock(return_value=generation)):
+        with patch.object(
+            bot.sim._generator, "generate", AsyncMock(return_value=generation)
+        ):
             await bot._undo(command("/undo Actually, this instead"), None)
 
         assert sent == ["New reply"]
-        msgs = bot.sim.context.conversation.messages
+        msgs = bot.sim.current_conversation().messages
         assert [m.content for m in msgs[-2:]] == [
             "Actually, this instead",
             "New reply",
@@ -83,13 +85,15 @@ class TestUndo:
 class TestUndoRetry:
     async def test_reports_status_without_reprinting_the_message(self, bot, sent):
         generation = Generation("Retried reply", "Retried reply")
-        with patch.object(bot.sim, "_generate", AsyncMock(return_value=generation)):
+        with patch.object(
+            bot.sim._generator, "generate", AsyncMock(return_value=generation)
+        ):
             await bot.sim.retry()
 
         await bot._undo_retry(command("/undoretry"), None)
 
         assert sent == ["`↩️ Retry undone`"]
-        assert bot.sim.context.conversation.messages[-1].content == "Latest reply"
+        assert bot.sim.current_conversation().messages[-1].content == "Latest reply"
 
 
 class TestCancel:
@@ -167,11 +171,13 @@ class TestApplyPreset:
 
     async def test_preset_with_message_starts_a_chat(self, bot, sent):
         generation = Generation("Certainly", "Certainly")
-        with patch.object(bot.sim, "_generate", AsyncMock(return_value=generation)):
+        with patch.object(
+            bot.sim._generator, "generate", AsyncMock(return_value=generation)
+        ):
             await bot._apply_preset(command("/preset formal Hello there"), None)
 
         assert sent == ["Certainly"]
-        msgs = bot.sim.context.conversation.messages
+        msgs = bot.sim.current_conversation().messages
         assert "Hello there" in msgs[-2].content
         assert "Be formal." in msgs[-2].content
 
@@ -180,20 +186,18 @@ class TestConversationGuards:
     async def test_new_conversation_clears_messages(self, bot, sent):
         await bot._new_conversation(command("/new"), None)
 
-        assert bot.sim.context.conversation.messages == []
+        assert bot.sim.current_conversation().messages == []
         assert sent[0].startswith("`✅")
 
     async def test_new_conversation_rejected_when_empty(self, bot, sent):
-        with bot.sim.context.session():
-            bot.sim.context.conversation.messages.clear()
+        bot.sim.reset_conversation()
 
         await bot._new_conversation(command("/new"), None)
 
         assert sent[0].startswith("`❌")
 
     async def test_compact_rejected_when_empty(self, bot, sent):
-        with bot.sim.context.session():
-            bot.sim.context.conversation.messages.clear()
+        bot.sim.reset_conversation()
 
         await bot._compact_conversation(command("/compact"), None)
 

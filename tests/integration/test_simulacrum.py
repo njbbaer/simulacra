@@ -96,14 +96,13 @@ def test_compact_conversation(simulacrum: Simulacrum) -> None:
     simulacrum.compact_conversation()
 
     # Conversation compacted into a single memory
-    assert len(simulacrum.context.conversation.messages) == 0
-    memories = simulacrum.context.conversation.memories
+    assert len(simulacrum.current_conversation().messages) == 0
+    memories = simulacrum.current_conversation().memories
     assert len(memories) == 1
 
 
-@pytest.mark.asyncio
-async def test_new_conversation(simulacrum: Simulacrum) -> None:
-    await simulacrum.new_conversation()
+def test_new_conversation(simulacrum: Simulacrum) -> None:
+    simulacrum.new_conversation()
 
     # Verify state file updates
     with open("test.state.yml") as f:
@@ -112,7 +111,7 @@ async def test_new_conversation(simulacrum: Simulacrum) -> None:
 
     # Verify contents of the new conversation file
     new_conversation_path = "conversations/test_1.yml"
-    assert os.path.exists(new_conversation_path)  # noqa: ASYNC240
+    assert os.path.exists(new_conversation_path)
     with open(new_conversation_path) as f:
         content = f.read()
         new_conversation_data = YAML(typ="safe").load(content)
@@ -129,7 +128,7 @@ async def test_retry(
     response = await simulacrum.retry()
 
     assert response == "Something"
-    msgs = simulacrum.context.conversation.messages
+    msgs = simulacrum.current_conversation().messages
     assert len(msgs) == 1
     assert msgs[0].role == "assistant"
     assert msgs[0].content == "Something"
@@ -142,18 +141,17 @@ async def test_retry_detects_scene_message(
     mock_openrouter,  # noqa: ARG001
 ) -> None:
     # Replace the existing assistant message with a scene message
-    simulacrum.context.load()
-    simulacrum.context.conversation.messages.clear()
-    simulacrum.context.conversation.add_message(
-        "user", "A dark room.", metadata={"scene": True, "scene_input": "darkness"}
-    )
-    simulacrum.context.save()
+    with simulacrum._edit() as snapshot:
+        snapshot.conversation.messages.clear()
+        snapshot.conversation.add_message(
+            "user", "A dark room.", metadata={"scene": True, "scene_input": "darkness"}
+        )
 
     response = await simulacrum.retry()
 
     assert response == "Something"
     # Verify the scene message was replaced (not an assistant message added)
-    msgs = simulacrum.context.conversation.messages
+    msgs = simulacrum.current_conversation().messages
     assert len(msgs) == 1
     assert msgs[0].role == "user"
     metadata = msgs[0].metadata
@@ -168,17 +166,15 @@ async def test_undo_retry_restores_a_retried_scene(
     simulacrum: Simulacrum,
     mock_openrouter,  # noqa: ARG001
 ) -> None:
-    simulacrum.context.load()
-    simulacrum.context.conversation.add_message(
-        "user", "A dark room.", metadata={"scene": True, "scene_input": "darkness"}
-    )
-    simulacrum.context.save()
+    with simulacrum._edit() as snapshot:
+        snapshot.conversation.add_message(
+            "user", "A dark room.", metadata={"scene": True, "scene_input": "darkness"}
+        )
 
     await simulacrum.retry()
     simulacrum.undo_retry()
 
-    simulacrum.context.load()
-    assert [m.content for m in simulacrum.context.conversation.messages] == [
+    assert [m.content for m in simulacrum.current_conversation().messages] == [
         "Hello user",
         "A dark room.",
     ]
@@ -200,7 +196,7 @@ async def test_retry_with_a_note_shows_it_in_the_injected_prompt(
         "<earlier_response>\nHello user\n</earlier_response>\n"
         "<feedback>\ntoo stiff\n</feedback>"
     ) in injected["content"][0]["text"]
-    replaced = simulacrum.context.conversation.messages[-1].replaced
+    replaced = simulacrum.current_conversation().messages[-1].replaced
     assert replaced[0].metadata["feedback"] == "too stiff"
 
 
@@ -209,11 +205,10 @@ async def test_scene_retry_with_a_note_shows_it_in_the_scene_prompt(
     simulacrum: Simulacrum,
     mock_openrouter,
 ) -> None:
-    simulacrum.context.load()
-    simulacrum.context.conversation.add_message(
-        "user", "A dark room.", metadata={"scene": True, "scene_input": "darkness"}
-    )
-    simulacrum.context.save()
+    with simulacrum._edit() as snapshot:
+        snapshot.conversation.add_message(
+            "user", "A dark room.", metadata={"scene": True, "scene_input": "darkness"}
+        )
 
     await simulacrum.retry("too dark")
 
@@ -243,7 +238,7 @@ async def test_continue_conversation(
     assert "<instruct>Continue</instruct>" in messages[-1]["content"][0]["text"]
 
     # Verify the temp message is not persisted
-    msgs = simulacrum.context.conversation.messages
+    msgs = simulacrum.current_conversation().messages
     assert len(msgs) == 2
     assert msgs[0].role == "assistant"
     assert msgs[1].role == "assistant"
@@ -268,30 +263,13 @@ def test_reset_conversation(
 
 
 @pytest.mark.asyncio
-async def test_retried_turn_drops_out_of_the_trial_log(
-    trial_simulacrum: Simulacrum,
-    mock_candidate_responses,  # noqa: ARG001
-    read_trial_log,
-) -> None:
-    await trial_simulacrum.chat("Hello assistant", None, None)
-    assert "trial" in read_trial_log()["messages"][2]
-
-    trial_simulacrum.undo()
-
-    assert read_trial_log()["messages"] == [
-        {"role": "assistant", "content": "Hello user"}
-    ]
-
-
-@pytest.mark.asyncio
-async def test_retried_trial_is_kept_until_the_retry_is_undone(
+async def test_trial_records_outlast_retries_and_undos(
     trial_simulacrum: Simulacrum,
     mock_candidate_responses,
     mock_completion_response: dict[str, Any],
     read_trial_log,
 ) -> None:
     await trial_simulacrum.chat("Hello assistant", None, None)
-    first = read_trial_log()["messages"][2]
     for text in ["Something", "Third edit", "Fourth edit"]:
         response = copy.deepcopy(mock_completion_response)
         response["choices"][0]["message"]["content"] = text
@@ -300,27 +278,10 @@ async def test_retried_trial_is_kept_until_the_retry_is_undone(
         )
 
     await trial_simulacrum.retry()
+    assert trial_simulacrum.current_conversation().messages[-1].metadata["trial"] == 2
 
-    retried = read_trial_log()["messages"][2]
-    assert retried["trial"]["id"] == first["trial"]["id"] + 1
-    assert retried["replaced"] == [first]
-
-    trial_simulacrum.undo_retry()
-
-    assert read_trial_log()["messages"][2] == first
-
-
-@pytest.mark.asyncio
-async def test_reset_conversation_deletes_the_trial_log(
-    trial_simulacrum: Simulacrum,
-    mock_candidate_responses,  # noqa: ARG001
-) -> None:
-    await trial_simulacrum.chat("Hello assistant", None, None)
-    assert os.path.exists("trials/test_0.yml")  # noqa: ASYNC240
-
-    trial_simulacrum.reset_conversation()
-
-    assert not os.path.exists("trials/test_0.yml")  # noqa: ASYNC240
+    trial_simulacrum.undo()
+    assert [trial["id"] for trial in read_trial_log()] == [1, 2]
 
 
 @pytest.fixture

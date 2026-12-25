@@ -7,12 +7,12 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from .. import trials
-from ..context import Context
+from ..config import Config
 from ..conversation import Conversation
 from ..generator import Generator, feedback_prompt
 from ..history import layer_values
 from ..message import Message
+from ..store import Store
 from ..telemetry import Telemetry
 from ..turn_stats import TurnStats
 from ..utilities import merge_dicts
@@ -150,30 +150,27 @@ async def replay(
     if snapshot:
         name = os.path.basename(character_dir)
         character_dir = os.path.join(snapshot, "characters", name)
-    context = Context(
-        character_dir,
-        overrides=overrides,
-        ephemeral=True,
-        conversation=turn.conversation(),
-    )
-    generator = Generator(trials.TrialLog(context), Telemetry(), record_requests=False)
-    generation = await generator.generate(
-        context,
-        action="replay",
+    conversation = turn.conversation()
+    config = _config(character_dir, overrides, conversation)
+    stats = TurnStats("replay")
+    generation = await Generator(Telemetry(), record_requests=False).generate(
+        config,
+        conversation.messages,
+        stats,
+        session_id=os.path.splitext(os.path.basename(turn.log))[0],
         drafts=drafts,
-        feedback=feedback_prompt(attempts or [], context.feedback_prompt),
+        feedback=feedback_prompt(attempts or [], config.feedback_prompt),
         editor_feedback=feedback_prompt(
-            attempts or [], context.post_process_feedback_prompt
+            attempts or [], config.post_process_feedback_prompt
         ),
     )
-    assert generator.last_turn is not None
     return Result(
         generation.content,
         generation.display,
         generation.drafts,
         generation.editor_notes,
-        generator.last_turn,
-        _prompt_hashes(context),
+        stats,
+        _prompt_hashes(config),
     )
 
 
@@ -282,12 +279,26 @@ def _stats_dict(stats: TurnStats) -> dict[str, Any]:
     }
 
 
-def _prompt_hashes(context: Context) -> dict[str, str | None]:
-    data = context.resolved_data
+def _config(
+    character_dir: str,
+    overrides: dict[str, Any] | None = None,
+    conversation: Conversation | None = None,
+) -> Config:
+    """Return the character's config under the model the bot has selected."""
+    return Config(
+        character_dir,
+        model=Store(character_dir).load_state().model,
+        overrides=overrides,
+        memories=conversation.memories if conversation else None,
+        vars=conversation.vars if conversation else None,
+    )
+
+
+def _prompt_hashes(config: Config) -> dict[str, str | None]:
     return {
-        "system": _hash(data.get("system_prompt")),
-        "reinforcement": _hash(data.get("reinforcement_prompt")),
-        "editor": _hash(context.post_process_prompt),
+        "system": _hash(config.system_prompt),
+        "reinforcement": _hash(config.reinforcement_prompt),
+        "editor": _hash(config.post_process_prompt),
     }
 
 
@@ -303,5 +314,5 @@ def _load(log: str) -> Conversation:
 @cache
 def _names(character_dir: str) -> tuple[str, str]:
     """Return the character's and the user's names from the character config."""
-    context = Context(character_dir, ephemeral=True)
-    return context.character_name, context.resolved_data["user_name"]
+    config = _config(character_dir)
+    return config.character_name, config.user_name

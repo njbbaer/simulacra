@@ -1,6 +1,6 @@
+import os
 import re
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from .message import Message
@@ -11,13 +11,13 @@ from .yaml_config import load_fast, yaml
 class Conversation:
     """A conversation backed by a file, or held in memory only if no path is given."""
 
-    def __init__(self, filepath: str | None = None) -> None:
-        self._filepath = Path(filepath) if filepath else None
+    def __init__(self, path: str | None = None) -> None:
+        self.path = path
         self.load()
 
     def load(self) -> None:
-        if self._filepath and self._filepath.exists():
-            with open(self._filepath) as file:
+        if self.path and os.path.exists(self.path):
+            with open(self.path) as file:
                 data = load_fast(file)
             self.created_at = data.get("created_at")
             self.cost = data.get("cost", 0.0)
@@ -30,7 +30,7 @@ class Conversation:
             self.reset()
 
     def save(self) -> None:
-        if self._filepath is None:
+        if self.path is None:
             raise ValueError("Cannot save an in-memory conversation")
         data_to_save = {
             "created_at": self.created_at,
@@ -41,7 +41,7 @@ class Conversation:
             **({"memories": self.memories} if self.memories else {}),
             "messages": [msg.to_dict() for msg in self.messages],
         }
-        with atomic_write(str(self._filepath)) as file:
+        with atomic_write(self.path) as file:
             yaml.dump(data_to_save, file)
 
     def reset(self) -> None:
@@ -52,6 +52,15 @@ class Conversation:
         self.vars = {}
         self.memories = []
         self.messages = []
+
+    def same_history(self, other: Conversation) -> bool:
+        """Whether both hold the same messages, vars and memories."""
+        return (
+            self.vars == other.vars
+            and self.memories == other.memories
+            and [m.to_dict() for m in self.messages]
+            == [m.to_dict() for m in other.messages]
+        )
 
     def set_var(self, key: str, value: Any) -> None:
         self.vars[key] = value

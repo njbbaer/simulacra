@@ -101,7 +101,7 @@ async def test_records_a_failed_request_and_turn(
         json=mock_completion_response,
     )
 
-    cost_before = telemetry_simulacrum.get_conversation_cost()
+    cost_before = telemetry_simulacrum.current_conversation().cost
     with pytest.raises(RuntimeError, match="Response was empty"):
         await telemetry_simulacrum.chat("Hello assistant", None, None)
 
@@ -112,7 +112,7 @@ async def test_records_a_failed_request_and_turn(
     ]
     assert rows[0]["error"] == "RuntimeError: Response was empty"
     assert rows[0]["cost"] == 0.1
-    assert telemetry_simulacrum.get_conversation_cost() == cost_before + 0.1
+    assert telemetry_simulacrum.current_conversation().cost == cost_before + 0.1
 
 
 @pytest.mark.asyncio

@@ -3,10 +3,8 @@ import random
 import string
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from ..context import Context
+from .config import Config
 
 ALIASES = string.ascii_uppercase
 
@@ -32,22 +30,22 @@ class TrialRun[T]:
 
 
 async def run[T](
-    context: Context,
+    config: Config,
     stage: Stage,
-    execute: Callable[[Context, str | None], Awaitable[T]],
+    execute: Callable[[Config, str | None], Awaitable[T]],
 ) -> TrialRun[T]:
     """Run `execute` once per candidate and select one at random.
 
-    Runs it once against the unmodified context if no candidates are configured.
+    Runs it once with the config as is if no candidates are configured.
     """
-    candidates = context.candidates(stage.scope)
+    candidates = config.candidates(stage.scope)
     if not candidates:
-        return TrialRun(await execute(context, None))
+        return TrialRun(await execute(config, None))
 
     aliases = list(ALIASES[: len(candidates)])
     results = await asyncio.gather(
         *(
-            execute(context.with_overrides(_scoped(stage.scope, candidate)), alias)
+            execute(config.with_overrides(_scoped(stage.scope, candidate)), alias)
             for alias, candidate in zip(aliases, candidates, strict=True)
         )
     )

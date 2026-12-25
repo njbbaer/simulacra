@@ -10,7 +10,6 @@ from telegram.request import HTTPXRequest
 from ..cost_tracker import CostTracker
 from ..simulacrum import Simulacrum
 from ..telemetry import Telemetry
-from ..turn_stats import format_stats
 from ..utilities import PROJECT_ROOT, extract_url_content
 from .message_handler import message_handler, requires_body
 from .telegram_context import TelegramContext
@@ -55,7 +54,7 @@ class TelegramBot:
 
     @message_handler
     async def chat_message_handler(self, ctx: TelegramContext) -> None:
-        image = await ctx.save_image_locally(self.sim.context.images_dir)
+        image = await ctx.save_image_locally(self.sim.images_dir)
         document = await ctx.get_document_content()
         text = ctx.get_text()
         if voice := await ctx.get_voice():
@@ -127,17 +126,17 @@ class TelegramBot:
 
     @message_handler
     async def _new_conversation(self, ctx: TelegramContext) -> None:
-        if self.sim.has_messages():
-            await self.sim.new_conversation()
+        if self.sim.current_conversation().messages:
+            self.sim.new_conversation()
             self.cost_tracker.reset()
-            model = self.sim.context.model_key
+            model, _ = self.sim.models()
             await ctx.send_message(f"`✅ New conversation with model '{model}'`")
         else:
             await ctx.send_message("`❌ No messages in conversation`")
 
     @message_handler
     async def _compact_conversation(self, ctx: TelegramContext) -> None:
-        if self.sim.has_messages():
+        if self.sim.current_conversation().messages:
             old_size, new_size = self.sim.compact_conversation()
             self.cost_tracker.reset()
             await ctx.send_message(
@@ -183,17 +182,14 @@ class TelegramBot:
 
     @message_handler
     async def _last(self, ctx: TelegramContext) -> None:
-        message = self.sim.load_last_message()
-        if message and (text := message.display_text):
+        messages = self.sim.current_conversation().messages
+        if messages and (text := messages[-1].display_text):
             await ctx.send_response(text)
         else:
             await ctx.send_message("`❌ No message to show`")
 
     @message_handler
     async def _scene(self, ctx: TelegramContext) -> None:
-        if not self.sim.context.scene_prompt:
-            await ctx.send_message("`❌ No scene instructions configured`")
-            return
         await self._deliver(ctx, await self.sim.scene(ctx.command_body))
 
     @message_handler
@@ -204,16 +200,7 @@ class TelegramBot:
 
     @message_handler
     async def _stats(self, ctx: TelegramContext) -> None:
-        self.sim.context.refresh()
-        await ctx.send_message(
-            format_stats(
-                self.sim.last_turn,
-                self.sim.context.conversation_id,
-                len(self.sim.context.conversation.messages),
-                self.sim.context.conversation.cost,
-                self.sim.context.conversation.plan_cost,
-            )
-        )
+        await ctx.send_message(self.sim.stats())
 
     @message_handler
     async def _clear(self, ctx: TelegramContext) -> None:
@@ -322,13 +309,13 @@ class TelegramBot:
             self.sim.set_model(key)
             await ctx.send_message(f"`✅ Switched to model '{key}'`")
             return
-        self.sim.context.refresh()
-        current = self.sim.context.model_key
+        current, available = self.sim.models()
         if not current:
             await ctx.send_message("`❌ No models configured`")
             return
-        available = ", ".join(self.sim.context.model_keys)
-        await ctx.send_message(f"*Model* · {current}\n*Available* · {available}")
+        await ctx.send_message(
+            f"*Model* · {current}\n*Available* · {', '.join(available)}"
+        )
 
     @message_handler
     @requires_body("/name <name>")
@@ -386,7 +373,7 @@ class TelegramBot:
 
     async def _warn_cost(self, ctx: TelegramContext) -> None:
         warnings = self.cost_tracker.get_cost_warnings(
-            self.sim.last_message_cost, self.sim.get_conversation_cost()
+            self.sim.last_message_cost, self.sim.current_conversation().cost
         )
         if warnings:
             await ctx.send_message("\n".join(warnings))

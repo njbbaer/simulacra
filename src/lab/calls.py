@@ -2,9 +2,7 @@ import json
 import re
 from typing import Any
 
-from ..agent_sdk_client import fetch_agent_sdk_completion, is_agent_sdk_model
-from ..api_client import fetch_completion
-from ..chat_completion import ChatCompletion
+from .. import llm
 from ..response_transform import ResponseFormatError
 from ..telemetry import Telemetry
 from ..turn_stats import TurnStats
@@ -24,10 +22,8 @@ async def complete(
     body: dict[str, Any] = {"messages": messages, "model": model}
     if effort:
         body["reasoning"] = {"effort": effort}
-    sdk = is_agent_sdk_model(model)
-    fetch = fetch_agent_sdk_completion if sdk else fetch_completion
     record = Telemetry().start(kind="request", stage=stage, model=model)
-    completion = ChatCompletion(await fetch(body))
+    completion = await llm.send(body)
     completion.validate()
     row = record.ok(**completion.request_fields())
     system = next((m["content"] for m in messages if m["role"] == "system"), None)

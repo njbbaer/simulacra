@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from .message import Message
+from .utilities import atomic_write
 from .yaml_config import load_fast, yaml
 
 
@@ -40,7 +41,7 @@ class Conversation:
             **({"memories": self.memories} if self.memories else {}),
             "messages": [msg.to_dict() for msg in self.messages],
         }
-        with open(self._filepath, "w") as file:
+        with atomic_write(str(self._filepath)) as file:
             yaml.dump(data_to_save, file)
 
     def reset(self) -> None:

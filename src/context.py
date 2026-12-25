@@ -9,7 +9,7 @@ from .conversation_files import ConversationFile, ConversationFiles
 from .instruction_preset import InstructionPreset
 from .response_transform import Pattern
 from .template_resolver import TemplateResolver
-from .utilities import merge_dicts
+from .utilities import atomic_write, merge_dicts
 from .yaml_config import yaml
 
 
@@ -90,7 +90,7 @@ class Context:
             "transcript_file": f"file://./transcripts/{self._transcript_filename}",
             **self._state_data,
         }
-        with open(self._state_filepath, "w") as f:
+        with atomic_write(self._state_filepath) as f:
             yaml.dump(state, f)
         self._conversation.save()
         self._write_transcript()
@@ -350,7 +350,7 @@ class Context:
         )
         os.makedirs(self.transcripts_dir, exist_ok=True)
         path = os.path.join(self.transcripts_dir, self._transcript_filename)
-        with open(path, "w") as f:
+        with atomic_write(path) as f:
             f.write(transcript)
 
     @property

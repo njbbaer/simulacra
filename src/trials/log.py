@@ -2,6 +2,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from ..message import Message
+from ..utilities import atomic_write
 from ..yaml_config import yaml
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ class TrialLog:
             "messages": self._build_messages(records),
         }
         os.makedirs(self._context.trials_dir, exist_ok=True)
-        with open(self._path, "w") as file:
+        with atomic_write(self._path) as file:
             yaml.dump(data, file)
 
     def _build_messages(self, records: dict[int, Any]) -> list[dict[str, Any]]:

@@ -29,6 +29,8 @@ from claude_agent_sdk import (
     query,
 )
 
+from .utilities import atomic_write
+
 MODEL_PREFIX = "agent-sdk/"
 IGNORED_KEYS = {"messages", "provider", "session_id"}
 WORK_DIR = os.path.join(tempfile.gettempdir(), "simulacra-agent-sdk")
@@ -138,10 +140,8 @@ def check_seeds(
 def save_seeds(model: str, attachments: dict[str, dict[str, Any]]) -> None:
     saved = _read_seeds()
     saved[model] = {**saved.get(model, {}), **attachments}
-    temp = f"{SEEDS_PATH}.{uuid.uuid4().hex}"
-    with open(temp, "w") as f:
+    with atomic_write(SEEDS_PATH) as f:
         json.dump(saved, f)
-    os.replace(temp, SEEDS_PATH)
 
 
 def _read_seeds() -> dict[str, dict[str, dict[str, Any]]]:

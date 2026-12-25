@@ -3,7 +3,11 @@ import copy
 import os
 import re
 import unicodedata
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from io import BytesIO
+from typing import IO
 
 import pdfplumber
 import trafilatura
@@ -111,3 +115,16 @@ def parse_value(value: str) -> bool | int | float | str:
     except ValueError:
         pass
     return value
+
+
+@contextmanager
+def atomic_write(path: str) -> Iterator[IO[str]]:
+    """Open a temporary file that replaces `path` only once fully written."""
+    temp = f"{path}.{uuid.uuid4().hex}.tmp"
+    try:
+        with open(temp, "w") as file:
+            yield file
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.remove(temp)

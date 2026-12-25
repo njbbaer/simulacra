@@ -236,10 +236,12 @@ class Generator:
         params: dict[str, Any] | None = None,
     ) -> ChatCompletion:
         """Execute the request, charging it to the turn and finishing its record."""
+        completion = None
         try:
             completion = await executor.execute(params, on_retry=record.retried)
+            completion.validate()
         except BaseException as err:
-            record.fail(err)
+            record.fail(err, **(completion.request_fields() if completion else {}))
             raise
         row = record.ok(**completion.request_fields())
         assert self.last_turn is not None

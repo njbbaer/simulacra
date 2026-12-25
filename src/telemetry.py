@@ -53,10 +53,10 @@ class TimedRecord:
     def ok(self, **fields: Any) -> dict[str, Any]:
         return self._finish("ok", **fields)
 
-    def fail(self, err: BaseException) -> dict[str, Any]:
+    def fail(self, err: BaseException, **fields: Any) -> dict[str, Any]:
         status = "cancelled" if isinstance(err, asyncio.CancelledError) else "error"
         message = f"{type(err).__name__}: {err}" if str(err) else type(err).__name__
-        return self._finish(status, error=message)
+        return self._finish(status, error=message, **fields)
 
     def _finish(self, status: str, **fields: Any) -> dict[str, Any]:
         duration_ms = round((time.monotonic() - self._started) * 1000)

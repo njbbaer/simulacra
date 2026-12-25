@@ -28,6 +28,7 @@ async def complete(
     fetch = fetch_agent_sdk_completion if sdk else fetch_completion
     record = Telemetry().start(kind="request", stage=stage, model=model)
     completion = ChatCompletion(await fetch(body))
+    completion.validate()
     row = record.ok(**completion.request_fields())
     system = next((m["content"] for m in messages if m["role"] == "system"), None)
     return Result(

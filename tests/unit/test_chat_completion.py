@@ -53,13 +53,13 @@ class TestChatCompletionValidation:
         resp = _make_response()
         resp["choices"][0]["finish_reason"] = "length"
         with pytest.raises(Exception, match="exceeded maximum length"):
-            ChatCompletion(resp)
+            ChatCompletion(resp).validate()
 
     def test_empty_content_raises(self):
         resp = _make_response()
         resp["choices"][0]["message"]["content"] = ""
         with pytest.raises(Exception, match="empty"):
-            ChatCompletion(resp)
+            ChatCompletion(resp).validate()
 
 
 class TestCachedTokens:

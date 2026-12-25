@@ -4,7 +4,8 @@ from typing import Any
 class ChatCompletion:
     def __init__(self, response: dict[str, Any]) -> None:
         self.response = response
-        self._validate()
+        if self._error_message:
+            raise RuntimeError(self._error_message)
 
     @property
     def content(self) -> str:
@@ -66,9 +67,8 @@ class ChatCompletion:
             "chars": len(self.content),
         }
 
-    def _validate(self) -> None:
-        if self._error_message:
-            raise RuntimeError(self._error_message)
+    def validate(self) -> None:
+        """Raise if the response was cut off or empty."""
         if self._finish_reason == "length":
             raise RuntimeError("Response exceeded maximum length")
         if not self.content:

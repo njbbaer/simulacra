@@ -7,9 +7,10 @@ import pytest
 
 from src.agent_sdk_client import (
     CLI_ENV,
-    check_seeds,
     fetch_agent_sdk_completion,
+    learn_seeds,
     load_seeds,
+    save_seeds,
     split_messages,
     to_blocks,
     to_completion,
@@ -237,9 +238,7 @@ async def test_fetch_requires_an_oauth_token(monkeypatch):
         await fetch_agent_sdk_completion(body)
 
 
-def test_check_seeds_saves_added_attachments_and_warns_on_replaced_seeds(
-    tmp_path, monkeypatch, caplog
-):
+def test_learn_seeds_replaces_saved_attachments(tmp_path, monkeypatch):
     monkeypatch.setattr("src.agent_sdk_client.SEEDS_PATH", str(tmp_path / "s.json"))
     old = {"type": "environment", "snapshot": {"osVersion": "old"}}
     new = {"type": "environment", "snapshot": {"osVersion": "new"}}
@@ -249,7 +248,6 @@ def test_check_seeds_saves_added_attachments_and_warns_on_replaced_seeds(
         {"type": "attachment", "attachment": model},
         {"type": "assistant"},
     ]
-    check_seeds(cast(Any, written), "m", [old])
-    assert "environment" in caplog.text
-    assert "model" not in caplog.text
+    save_seeds("m", {"environment": old})
+    learn_seeds(cast(Any, written), "m")
     assert load_seeds("m") == [new, model]

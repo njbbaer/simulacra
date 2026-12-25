@@ -11,7 +11,6 @@ add itself, and those are saved as the seeds for later requests.
 import asyncio
 import datetime
 import json
-import logging
 import os
 import tempfile
 import uuid
@@ -60,8 +59,6 @@ CLI_ENV = {
     "DISABLE_COMPACT": "1",
 }
 
-logger = logging.getLogger(__name__)
-
 
 def is_agent_sdk_model(model: str) -> bool:
     return model.startswith(MODEL_PREFIX)
@@ -92,7 +89,7 @@ async def fetch_agent_sdk_completion(body: dict[str, Any]) -> dict[str, Any]:
         result, plan_usage = await run_query(options, prompt)
     if store and key:
         written = (await store.load(key) or [])[replayed:]
-        check_seeds(written, params["model"], seeds)
+        learn_seeds(written, params["model"])
     return to_completion(result, plan_usage)
 
 
@@ -115,24 +112,14 @@ def load_seeds(model: str) -> list[dict[str, Any]]:
     return [saved[t] for t in SEEDED_TYPES if t in saved]
 
 
-def check_seeds(
-    written: list[SessionStoreEntry], model: str, seeds: list[dict[str, Any]]
-) -> None:
-    """Save the attachments the CLI added, and warn if they replaced seeds."""
-    added = {
+def learn_seeds(written: list[SessionStoreEntry], model: str) -> None:
+    """Save the environment and model attachments the CLI added."""
+    learned = {
         entry["attachment"]["type"]: entry["attachment"]
         for entry in cast(list[dict[str, Any]], written)
         if entry.get("type") == "attachment"
-        and entry["attachment"].get("type") in (*SEEDED_TYPES, "date")
+        and entry["attachment"].get("type") in SEEDED_TYPES
     }
-    replaced = sorted(added.keys() & {"date", *(seed["type"] for seed in seeds)})
-    if replaced:
-        logger.warning(
-            "The CLI replaced seeded %s attachments and appended them after the "
-            "final user turn",
-            ", ".join(replaced),
-        )
-    learned = {t: added[t] for t in SEEDED_TYPES if t in added}
     if learned:
         save_seeds(model, learned)
 

@@ -150,7 +150,7 @@ class Simulacrum:
 
     def apply_preset(self, key: str) -> str | None:
         """Queue a named preset, returning its display name, or None if unknown."""
-        self.context.load()
+        self.context.refresh()
         preset = self.context.instruction_presets.get(key)
         if not preset:
             return None
@@ -177,11 +177,11 @@ class Simulacrum:
         return book_chunk, progress
 
     def has_messages(self) -> bool:
-        self.context.load()
+        self.context.refresh()
         return bool(self.context.conversation.messages)
 
     def load_last_message(self) -> Message | None:
-        self.context.load()
+        self.context.refresh()
         return self.last_message
 
     @property
@@ -201,7 +201,7 @@ class Simulacrum:
         return self.last_turn.cost
 
     def get_conversation_cost(self) -> float:
-        self.context.load()
+        self.context.refresh()
         return self.context.conversation.cost
 
     def switch_conversation(self, identifier: str) -> tuple[int, str | None]:

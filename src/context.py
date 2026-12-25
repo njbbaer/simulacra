@@ -36,6 +36,7 @@ class Context:
         self._filepath = path
         self._overrides = overrides or {}
         self._session_version = 0
+        self._active_sessions = 0
         self._is_ephemeral = ephemeral
         if ephemeral:
             self._conversation = conversation or Conversation()
@@ -46,13 +47,20 @@ class Context:
         self._session_version += 1
         version = self._session_version
         self.load()
+        self._active_sessions += 1
         try:
             yield Session(lambda: self._session_version != version)
         finally:
+            self._active_sessions -= 1
             if self._session_version == version:
                 self.save()
             else:
-                self.load()
+                self.refresh()
+
+    def refresh(self) -> None:
+        """Reload from disk, unless a session is still using the loaded state."""
+        if not self._active_sessions:
+            self.load()
 
     def load(self) -> None:
         self._extend_dirs: list[str] = []

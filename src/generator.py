@@ -222,11 +222,12 @@ class Generator:
         context: Context,
         execute: Callable[[Context, str | None], Awaitable[T]],
     ) -> trials.TrialRun[T]:
-        self._task = asyncio.create_task(trials.run(context, stage, execute))
+        self._task = task = asyncio.create_task(trials.run(context, stage, execute))
         try:
-            return await self._task
+            return await task
         finally:
-            self._task = None
+            if self._task is task:
+                self._task = None
 
     async def _complete(
         self,

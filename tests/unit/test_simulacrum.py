@@ -1,3 +1,4 @@
+import asyncio
 import os
 from unittest.mock import AsyncMock, patch
 
@@ -110,6 +111,25 @@ class TestUndoRetry:
 
 
 class TestRetry:
+    @pytest.mark.asyncio
+    async def test_a_read_during_a_retry_keeps_one_reply(self, sim):
+        release = asyncio.Event()
+
+        async def slow(*_args, **_kwargs):
+            await release.wait()
+            return Generation("New", "New")
+
+        with patch.object(sim, "_generate", new_callable=AsyncMock) as mock_gen:
+            mock_gen.side_effect = slow
+            retry = asyncio.create_task(sim.retry())
+            await asyncio.sleep(0)
+            sim.load_last_message()
+            release.set()
+            await retry
+
+        sim.context.load()
+        assert [m.content for m in sim.context.conversation.messages] == ["Hi", "New"]
+
     @pytest.mark.asyncio
     async def test_failed_retry_keeps_the_original(self, sim):
         with patch.object(sim, "_generate", new_callable=AsyncMock) as mock_gen:

@@ -204,7 +204,7 @@ class TelegramBot:
 
     @message_handler
     async def _stats(self, ctx: TelegramContext) -> None:
-        self.sim.context.load()
+        self.sim.context.refresh()
         await ctx.send_message(
             format_stats(
                 self.sim.last_turn,
@@ -322,7 +322,7 @@ class TelegramBot:
             self.sim.set_model(key)
             await ctx.send_message(f"`✅ Switched to model '{key}'`")
             return
-        self.sim.context.load()
+        self.sim.context.refresh()
         current = self.sim.context.model_key
         if not current:
             await ctx.send_message("`❌ No models configured`")

@@ -1,6 +1,6 @@
 [project]
 name = "simulacra"
-version = "2.96.0"
+version = "2.97.0"
 requires-python = "~=3.14.0"
 dependencies = [
     "pyyaml",

@@ -25,6 +25,7 @@ POST_PROCESS = trials.Stage("post_process", scope="post_process")
 
 CACHE_TTL_SECONDS = 15 * 60
 CACHE_WRITE_SECONDS = 2.0
+QUOTE_CHARS = 300
 
 
 def feedback_prompt(attempts: list[Message], intro: str | None) -> str | None:
@@ -313,10 +314,11 @@ class Generator:
         )
         completion = await self._complete(turn, RESPONSE, body, alias, label)
         self._cache_written[_cache_key(config, turn)] = time.monotonic()
-        content = transform_response(
+        content = _transform(
             completion.content,
-            config.response_patterns,
-            None if raw else config.required_response_tags,
+            config,
+            f"Generator ({_short(config.model)})",
+            required=not raw,
         )
         return StageResult(content, config)
 
@@ -354,12 +356,29 @@ class Generator:
         )
         completion = await self._complete(turn, POST_PROCESS, body, alias)
         notes, content = extract_tag(completion.content, "assessment")
-        content = transform_response(
-            content,
-            config.response_patterns,
-            config.required_response_tags,
+        content = _transform(
+            content, config, f"Editor ({_short(config.post_process_model)})"
         )
         return StageResult(content, config, notes)
+
+
+def _transform(content: str, config: Config, source: str, required: bool = True) -> str:
+    """Transform a reply, naming its source and quoting it if it is malformed."""
+    try:
+        return transform_response(
+            content,
+            config.response_patterns,
+            config.required_response_tags if required else None,
+        )
+    except ResponseFormatError as err:
+        quote = " ".join(content.split())
+        if len(quote) > QUOTE_CHARS:
+            quote = quote[:QUOTE_CHARS].rstrip() + "…"
+        raise ResponseFormatError(f'{source}: {err}. It said: "{quote}"') from err
+
+
+def _short(model: str) -> str:
+    return model.rsplit("/", 1)[-1]
 
 
 def _cache_key(config: Config, turn: _Turn) -> tuple[str, int]:

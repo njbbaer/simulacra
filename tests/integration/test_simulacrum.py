@@ -191,7 +191,7 @@ async def test_retry_with_a_note_shows_it_in_the_injected_prompt(
         url="https://openrouter.ai/api/v1/chat/completions",
     )[0]
     injected = json.loads(request.content)["messages"][-1]
-    assert injected["role"] == "system"
+    assert injected["role"] == "user"
     assert (
         "<earlier_response>\nHello user\n</earlier_response>\n"
         "<feedback>\ntoo stiff\n</feedback>"
@@ -234,7 +234,7 @@ async def test_continue_conversation(
     )[0]
     body = json.loads(request.content)
     messages = body["messages"]
-    assert messages[-1]["role"] == "system"
+    assert messages[-1]["role"] == "user"
     assert "<instruct>Continue</instruct>" in messages[-1]["content"][0]["text"]
 
     # Verify the temp message is not persisted

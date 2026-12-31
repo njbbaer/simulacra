@@ -66,7 +66,7 @@ def _build_messages(
         built.append(_turn(msg.role, content))
 
     if injected_prompt and (injected := _injected_prompt(config, messages, feedback)):
-        built.append(_turn("system", [_text_part(injected, False)]))
+        built.append(_turn("user", [_text_part(injected, False)]))
     return built
 
 
